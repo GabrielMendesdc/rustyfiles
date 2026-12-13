@@ -357,6 +357,21 @@ pub fn note_arrivals(items: &[PathBuf]) {
     }
 }
 
+/// Whether `p` is one of the recent list's arrivals: a file that came into Downloads (or a folder of it one level down) within
+/// [`ARRIVAL_DAYS`], or an item a copy noted. A move of such an item keeps it in the list at its new place.
+pub fn is_recent_arrival(p: &std::path::Path) -> bool {
+    let since = ms_of(std::time::SystemTime::now()) - ARRIVAL_DAYS * 86_400_000;
+    if with_arrivals(|l| l.iter().any(|(q, at)| q == p && *at >= since)) {
+        return true;
+    }
+    let Some(dl) = rf_win::known::KnownFolder::Downloads.path() else { return false };
+    let Ok(rel) = p.strip_prefix(&dl) else { return false };
+    if rel.components().count() > 2 {
+        return false;
+    }
+    std::fs::metadata(p).ok().and_then(|m| m.created().or_else(|_| m.modified()).ok()).is_some_and(|t| ms_of(t) >= since)
+}
+
 /// The noted arrivals still on the disk and still recent.
 fn arrivals() -> Vec<Recent> {
     let since = ms_of(std::time::SystemTime::now()) - ARRIVAL_DAYS * 86_400_000;
