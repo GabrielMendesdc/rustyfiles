@@ -454,6 +454,7 @@ pub struct Places {
     recent_read: Option<std::time::Instant>,
     /// The watch on Windows' Recent folder (see `watch_recent`).
     _recent_watch: Option<rf_win::watch::DirWatch>,
+    _downloads_watch: Option<rf_win::watch::DirWatch>,
 }
 
 impl Places {
@@ -484,6 +485,7 @@ impl Places {
                 _recent_task: None,
                 recent_read: None,
                 _recent_watch: None,
+                _downloads_watch: None,
             };
         this.refresh(cx);
         this.watch_recent(cx);
@@ -614,6 +616,17 @@ impl Places {
     fn watch_recent(&mut self, cx: &mut Context<Self>) {
         let Some(dir) = rf_win::dock::startrecent::recent_dir() else { return };
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
+        // Downloads too: the list shows what came into it lately, and a file that arrived there (or was moved out of it to a folder of
+        // the user's) wrote nothing in Windows' Recent folder, so Home kept showing the old list until it was opened again
+        if let Some(dl) = rf_win::known::KnownFolder::Downloads.path() {
+            let tx = tx.clone();
+            match rf_win::watch::watch_dir(&dl, std::time::Duration::from_millis(1500), move || {
+                let _ = tx.unbounded_send(());
+            }) {
+                Ok(w) => self._downloads_watch = Some(w),
+                Err(e) => log::warn!("recent items: Downloads cannot be watched: {e:#}"),
+            }
+        }
         // (a file opened in a program writes its shortcut in two or three steps: one reading after them)
         match rf_win::watch::watch_dir(&dir, std::time::Duration::from_millis(1500), move || {
             let _ = tx.unbounded_send(());
