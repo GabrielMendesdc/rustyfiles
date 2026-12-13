@@ -1132,6 +1132,8 @@ fn transfer_now(
         noted.note(kind, &sources, &dest);
         t.set_verify(verify);
         t.limit.store(limit, Ordering::Relaxed);
+        // (a download moved on stays recent; asked before the move: afterwards the source is gone)
+        let moves_recent = kind == Transfer::Move && sources.iter().any(|s| crate::places::is_recent_arrival(s));
         // our engine (conflicts asked in one list); Windows' engine when it is turned off
         // (a phone's folder or an FTP server on either side: only Windows' engine reaches them)
         let r = if fast && !is_shell_name(&dest) && !sources.iter().any(|s| is_shell_name(s)) {
@@ -1152,6 +1154,9 @@ fn transfer_now(
         }
         // what came onto this PC from elsewhere (another drive, a phone, a share) is noted for Home's recent list (issue 421)
         if comes_from_elsewhere(&sources, &top) {
+            crate::places::note_arrivals(&tops);
+        } else if moves_recent {
+            // a download moved on into a folder of the user's (same drive) stays in the recent list at its new place
             crate::places::note_arrivals(&tops);
         }
         *landed.lock().unwrap() = tops;
