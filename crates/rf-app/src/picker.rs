@@ -951,6 +951,12 @@ fn finish(ws: &mut Workspace, paths: Vec<PathBuf>, window: &mut Window, cx: &mut
                 st.dialog_last_folders.insert(key, dir.display().to_string());
             });
         }
+        // a file another app saves through our dialog (a browser's "Save as" into any folder) is noted for Home's recent list, as a
+        // copy onto this PC is (issue 421): it is what the user goes looking for next, to upload or send it. Listed once it exists.
+        if s.req.mode == Mode::Save {
+            let saved = paths.clone();
+            std::thread::spawn(move || crate::places::note_arrivals(&saved));
+        }
         s.answer(Response { ok: true, paths: paths.iter().map(|p| p.to_string_lossy().into_owned()).collect(), filter_index: s.filter_ix.get(), windows: false });
     }
     Workspace::release_preview_host(window);

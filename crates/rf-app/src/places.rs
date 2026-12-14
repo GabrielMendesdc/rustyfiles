@@ -223,15 +223,68 @@ fn recent_probe_allowed(p: &std::path::Path) -> bool {
 /// The files that came into Downloads in the last [`ARRIVAL_DAYS`] days (by when they were made there), newest first. A download
 /// still being written (.crdownload, .part, .tmp) is left out.
 fn recent_downloads(limit: usize) -> Vec<Recent> {
-    let Some(dir) = rf_win::known::KnownFolder::Downloads.path() else { return Vec::new() };
-    if !recent_probe_allowed(&dir) {
-        return Vec::new();
-    }
     let since = ms_of(std::time::SystemTime::now()) - ARRIVAL_DAYS * 86_400_000;
-    let mut out = arrived_in(&dir, since);
+    // Downloads, and the folders the browsers save into when that is somewhere else: a browser set to save to "D:\Baixados", or the
+    // folder its last "Save as" went to, put its downloads where Home never looked, and they could not be found again to upload them
+    let mut dirs: Vec<PathBuf> = rf_win::known::KnownFolder::Downloads.path().into_iter().collect();
+    for d in browser_download_dirs() {
+        if !dirs.iter().any(|x| same_folder(x, &d)) {
+            dirs.push(d);
+        }
+    }
+    dirs.retain(|d| recent_probe_allowed(d));
+    let mut out: Vec<Recent> = dirs.iter().flat_map(|d| arrived_in(d, since)).collect();
     out.sort_by(|a, b| b.used_ms.cmp(&a.used_ms));
     out.truncate(limit);
     out
+}
+
+/// The folders Chromium browsers (Chrome, Edge, Brave, Vivaldi) save downloads into, read from each profile's `Preferences`: the folder
+/// set in their settings (`download.default_directory`) and the one their last "Save as" went to (`savefile.default_directory`).
+/// A browser that never changed them has none, and Downloads covers it.
+fn browser_download_dirs() -> Vec<PathBuf> {
+    let Some(local) = dirs::data_local_dir() else { return Vec::new() };
+    let mut out: Vec<PathBuf> = Vec::new();
+    for browser in [r"Google\Chrome", r"Microsoft\Edge", r"BraveSoftware\Brave-Browser", "Vivaldi"] {
+        let Ok(rd) = std::fs::read_dir(local.join(browser).join("User Data")) else { continue };
+        for e in rd.flatten() {
+            let profile = e.file_name().to_string_lossy().into_owned();
+            if profile != "Default" && !profile.starts_with("Profile ") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(e.path().join("Preferences")) else { continue };
+            for d in download_dirs_in_prefs(&text) {
+                // (a browser saving into a WSL distribution: asked nothing, as Downloads is not, issue 3056)
+                if recent_probe_allowed(&d) && d.is_dir() && !out.contains(&d) {
+                    out.push(d);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The download folders named in a Chromium `Preferences` file. Pure.
+fn download_dirs_in_prefs(text: &str) -> Vec<PathBuf> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return Vec::new() };
+    ["/download/default_directory", "/savefile/default_directory"]
+        .iter()
+        .filter_map(|k| v.pointer(k)?.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+#[cfg(test)]
+mod browser_dirs_tests {
+    #[test]
+    fn the_set_folder_and_the_last_save_as_folder_are_read_and_a_missing_one_is_not() {
+        let prefs = r#"{"download":{"default_directory":"D:\\Baixados","prompt_for_download":true},"savefile":{"default_directory":"C:\\Users\\a\\Desktop\\ota"}}"#;
+        let dirs = super::download_dirs_in_prefs(prefs);
+        assert_eq!(dirs, [std::path::PathBuf::from(r"D:\Baixados"), std::path::PathBuf::from(r"C:\Users\a\Desktop\ota")]);
+        assert!(super::download_dirs_in_prefs(r#"{"download":{}}"#).is_empty());
+        assert!(super::download_dirs_in_prefs("not json").is_empty());
+    }
 }
 
 /// How many entries of one folder are looked at, at most (a Downloads folder of thousands of files must not slow Home down).
