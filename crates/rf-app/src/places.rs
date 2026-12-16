@@ -410,6 +410,21 @@ pub fn note_arrivals(items: &[PathBuf]) {
     }
 }
 
+/// Whether `p` is one of the recent list's arrivals: a file that came into Downloads (or a folder of it one level down) within
+/// [`ARRIVAL_DAYS`], or an item a copy noted. A move of such an item keeps it in the list at its new place.
+pub fn is_recent_arrival(p: &std::path::Path) -> bool {
+    let since = ms_of(std::time::SystemTime::now()) - ARRIVAL_DAYS * 86_400_000;
+    if with_arrivals(|l| l.iter().any(|(q, at)| q == p && *at >= since)) {
+        return true;
+    }
+    let Some(dl) = rf_win::known::KnownFolder::Downloads.path() else { return false };
+    let Ok(rel) = p.strip_prefix(&dl) else { return false };
+    if rel.components().count() > 2 {
+        return false;
+    }
+    std::fs::metadata(p).ok().and_then(|m| m.created().or_else(|_| m.modified()).ok()).is_some_and(|t| ms_of(t) >= since)
+}
+
 /// The noted arrivals still on the disk and still recent.
 fn arrivals() -> Vec<Recent> {
     let since = ms_of(std::time::SystemTime::now()) - ARRIVAL_DAYS * 86_400_000;
@@ -584,6 +599,7 @@ pub struct Places {
     recent_read: Option<std::time::Instant>,
     /// The watch on Windows' Recent folder (see `watch_recent`).
     _recent_watch: Option<rf_win::watch::DirWatch>,
+    _downloads_watch: Option<rf_win::watch::DirWatch>,
 }
 
 impl Places {
@@ -614,6 +630,7 @@ impl Places {
                 _recent_task: None,
                 recent_read: None,
                 _recent_watch: None,
+                _downloads_watch: None,
             };
         this.refresh(cx);
         this.watch_recent(cx);
@@ -780,6 +797,17 @@ impl Places {
     fn watch_recent(&mut self, cx: &mut Context<Self>) {
         let Some(dir) = rf_win::dock::startrecent::recent_dir() else { return };
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
+        // Downloads too: the list shows what came into it lately, and a file that arrived there (or was moved out of it to a folder of
+        // the user's) wrote nothing in Windows' Recent folder, so Home kept showing the old list until it was opened again
+        if let Some(dl) = rf_win::known::KnownFolder::Downloads.path() {
+            let tx = tx.clone();
+            match rf_win::watch::watch_dir(&dl, std::time::Duration::from_millis(1500), move || {
+                let _ = tx.unbounded_send(());
+            }) {
+                Ok(w) => self._downloads_watch = Some(w),
+                Err(e) => log::warn!("recent items: Downloads cannot be watched: {e:#}"),
+            }
+        }
         // (a file opened in a program writes its shortcut in two or three steps: one reading after them)
         match rf_win::watch::watch_dir(&dir, std::time::Duration::from_millis(1500), move || {
             let _ = tx.unbounded_send(());
