@@ -1826,6 +1826,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Veri akışları", "Data streams"),
     ("Dosyanın içeriğinin yanında tutulan adlandırılmış akışlar (NTFS). İndirilen dosyalardaki Zone.Identifier bunlardan biridir.", "Named streams kept beside the file's content (NTFS). The Zone.Identifier of downloaded files is one of them."),
     ("Son klasörler", "Recent folders"),
+    ("Son dosyalar", "Recent files"),
+    ("En son açılan, indirilen ve kopyalanan dosyalar, sabitlenenlerin üstünde kendi bölümlerinde", "The files opened, downloaded or copied most recently, in a section of their own above the pinned folders"),
     ("Araç çubuğu düğmeleri", "Toolbar buttons"),
     ("Yeni klasör  (Ctrl+Shift+N)", "New folder  (Ctrl+Shift+N)"),
     ("Terminalde aç  (Ctrl+Shift+`)", "Open in Terminal  (Ctrl+Shift+`)"),

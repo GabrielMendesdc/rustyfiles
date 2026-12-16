@@ -1596,6 +1596,10 @@ pub struct Settings {
     /// How many folders the sidebar's "Son klasörler" section lists, the last visited ones, under the pins; 0, the default: no such
     /// section (discussion 914).
     pub sidebar_recent: usize,
+    /// How many files the sidebar's "Son dosyalar" section lists, the newest of Home's recent list (what was opened, downloaded or
+    /// copied onto this PC lately), ABOVE the pins; 0, the default: no such section. A file just downloaded is what one goes looking for
+    /// next, to upload or send it, and Home is not in view while a browser or a chat app asks for the file.
+    pub sidebar_recent_files: usize,
     /// HyperDownload's row stands with the pinned folders, at the top of the sidebar, instead of above the Recycle Bin.
     pub hd_pinned_top: bool,
     /// HyperDownload's page opens in its own window, not in a tab (off; Discord, 2026-12-09: "opens hyperdownload in a separate window,
@@ -2352,6 +2356,7 @@ impl Default for Settings {
             show_libraries: false,
             sidebar_user_folders: false,
             sidebar_recent: 0,
+            sidebar_recent_files: 0,
             hd_pinned_top: false,
             hd_own_window: false,
             sidebar_bin_in_list: false,

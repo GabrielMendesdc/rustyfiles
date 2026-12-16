@@ -3873,6 +3873,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let libs = s.show_libraries;
     let user_folders = s.sidebar_user_folders;
     let recent = s.sidebar_recent;
+    let recent_files = s.sidebar_recent_files;
     let groups_on = s.sidebar_groups_on;
     let space = s.sidebar_drive_space;
     let bars = s.sidebar_drive_bars;
@@ -3904,6 +3905,18 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                         recent,
                         vec![(0, t!("Kapalı").to_string()), (5, "5".to_string()), (10, "10".to_string())],
                         |s, v| s.sidebar_recent = v,
+                    ),
+                ),
+                sub(
+                    &pp,
+                    t!("Son dosyalar"),
+                    Some(t!("En son açılan, indirilen ve kopyalanan dosyalar, sabitlenenlerin üstünde kendi bölümlerinde")),
+                    dropdown(
+                        "sb-recent-files",
+                        &pp,
+                        recent_files,
+                        vec![(0, t!("Kapalı").to_string()), (5, "5".to_string()), (10, "10".to_string())],
+                        |s, v| s.sidebar_recent_files = v,
                     ),
                 ),
                 sub(

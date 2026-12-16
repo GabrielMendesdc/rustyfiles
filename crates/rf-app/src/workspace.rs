@@ -793,6 +793,8 @@ pub struct Workspace {
     pin_drag_dirs: Option<(PathBuf, bool)>,
     /// Folders dragged over the Pinned heading: they go before the first pin (this one), where the same line shows.
     pin_header_drop: Option<PathBuf>,
+    /// A press on a row of the sidebar's "Son dosyalar": the file and where, for a drag out of the window (`sidebar_recent_files`).
+    recent_file_press: Option<(PathBuf, Point<Pixels>)>,
     /// The bookmark whose name is being edited on the bookmarks bar, its text field and the field's events.
     bookmark_rename: Option<(usize, Entity<InputState>, Subscription)>,
     /// With "live" dragging on the bookmarks bar, where what is dragged over it would land (the others make room).
@@ -2198,6 +2200,7 @@ impl Workspace {
             pin_insert: None,
             pin_drag_dirs: None,
             pin_header_drop: None,
+            recent_file_press: None,
             bookmark_rename: None,
             bookmark_drop: None,
             bookmarks_fit: None,
@@ -7765,6 +7768,68 @@ impl Workspace {
         // line shows where a dropped folder goes (`pin_insert`), so the header no longer turns into a "drop here to pin" row while
         // files are dragged. (That row first stood under the pins and pushed everything below it down, issue 301; then the header said
         // it itself.)
+        // The newest files of Home's recent list (`sidebar_recent_files`, off by default), above the pins: a file just downloaded or
+        // received is what one goes looking for next, to upload or attach it, and Home is out of view by then (a folder is open, or
+        // the window is a browser's Open dialog). A click shows the file selected in its folder; dragged, it goes out as from the list.
+        let recent_files = cx.global::<crate::settings::Settings>().sidebar_recent_files;
+        if recent_files > 0 && !rail {
+            let files: Vec<places::Recent> = self.places.read(cx).recent.iter().filter(|r| !r.is_dir).take(recent_files).cloned().collect();
+            if !files.is_empty() {
+                head = head.child(self.sidebar_fold(header(t!("Son dosyalar")), t!("Son dosyalar"), "recentfiles", folded("recentfiles"), rail, p, cx));
+            }
+            let files = if folded("recentfiles") { Vec::new() } else { files };
+            for (i, r) in files.into_iter().enumerate() {
+                let Some(dir) = r.target.parent().map(Path::to_path_buf) else { continue };
+                let file = r.target.clone();
+                let tip: SharedString = r.target.to_string_lossy().into_owned().into();
+                let shell_name = r.target.to_string_lossy().into_owned();
+                // (the row goes to the folder; the file's own picture, and its name as the label)
+                let row = self.sidebar_item_with_shell_icon(
+                    ("sb-recent-file", i).into(),
+                    L::File,
+                    p.text_secondary,
+                    r.name.clone(),
+                    Location::Path(dir),
+                    false,
+                    false,
+                    None,
+                    p,
+                    cx,
+                    &[],
+                    Some(&shell_name),
+                );
+                let name = r.name.clone();
+                let pressed = file.clone();
+                head = head.child(
+                    div()
+                        .id(("sb-recent-file-wrap", i))
+                        .when(explorer_look, |d| d.flex_shrink_0())
+                        .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx))
+                        // after the row's own click has opened the folder: the file is selected there
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.recent_file_press = None;
+                            this.active_view().update(cx, |v, _| v.set_reselect(name.clone()));
+                        }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, ev: &MouseDownEvent, _, _| {
+                            this.recent_file_press = Some((pressed.clone(), ev.position));
+                        }))
+                        .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, _| {
+                            let Some((path, at)) = this.recent_file_press.as_ref() else { return };
+                            if ev.pressed_button != Some(MouseButton::Left) {
+                                this.recent_file_press = None;
+                                return;
+                            }
+                            let (dx, dy) = (f32::from(ev.position.x - at.x), f32::from(ev.position.y - at.y));
+                            if dx * dx + dy * dy > 36.0 {
+                                let path = path.clone();
+                                this.recent_file_press = None;
+                                crate::ops::drag_paths_out(vec![path]);
+                            }
+                        }))
+                        .child(row),
+                );
+            }
+        }
         let pins_folded = folded("pinned");
         let pin_header = self.sidebar_fold(header(t!("Sabitlenenler")), t!("Sabitlenenler"), "pinned", pins_folded, rail, p, cx);
         // (folded, there are no pins on screen: a folder dropped on the heading lights it up and is pinned at the end, as with none
